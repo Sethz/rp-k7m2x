@@ -1,8 +1,8 @@
 {
- "checked": "2026-12-18T11:36+00:00",
+ "checked": "2026-12-19T10:59+00:00",
  "source": "https://www.taoticket.com/en_AU/co/costa-cruises/croc/3/SVND8A03",
  "parsed_ports": 58,
  "result": "unverändert",
  "diffs": [],
- "check.log": "{'checked': '2026-12-18T11:36+00:00', 'source': 'https://www.taoticket.com/en_AU/co/costa-cruises/croc/3/SVND8A03', 'parsed_ports': 58, 'result': 'unverändert', 'diffs': []}\n"
+ "check.log": "{'checked': '2026-12-19T10:59+00:00', 'source': 'https://www.taoticket.com/en_AU/co/costa-cruises/croc/3/SVND8A03', 'parsed_ports': 58, 'result': 'unverändert', 'diffs': []}\n"
 }
