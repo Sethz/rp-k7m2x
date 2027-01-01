@@ -45,9 +45,13 @@ tr.s td{background:var(--sea)}tr.today td{background:var(--hi)!important}.foot{f
 .stats{display:flex;gap:10px;flex-wrap:wrap}.stats div{flex:1;min-width:0;background:var(--bg);border-radius:12px;padding:10px;text-align:center}
 .stats .n{font-size:22px;font-weight:700}.stats .lbl{font-size:13px}
 @media (max-width:520px){.pbar u.o{display:none}.stats{gap:6px}.stats div{padding:8px 4px}.stats .n{font-size:19px}}
+.al{border-left:6px solid #e0a100;background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:10px}.al.l2{border-color:#e8710a}.al.l3{border-color:#d6342b}
+.al b{font-size:17px}.al p{margin:4px 0;font-size:15px}.al details{font-size:14px;margin-top:4px}.al summary{cursor:pointer;color:var(--acc)}
+#alerts.hot{outline:3px solid #d6342b}#alerts .warn{color:#d6342b;font-weight:600}
 </style></head><body><main>
 <h1>🚢 Reiseplan</h1>
 <div class="card" id="now"><div class="where">Reiseplan: Bitte unten das heutige Datum suchen</div><div class="lbl">(Die automatische Anzeige braucht einen Browser mit JavaScript.)</div></div>
+<div class="card" id="alerts"><div class="lbl">⚠️ Unwetterwarnungen</div><div id="albox" aria-live="polite"></div></div>
 <div class="card" id="prog"></div>
 <div class="card"><div class="lbl">🌤 Wetter</div><div class="wx" id="wx"></div><div class="lbl" id="wxnote" style="margin-top:8px;font-size:13px"></div></div>
 <div class="card"><div class="lbl" id="maplbl">Ungefähre Position laut Reiseplan</div>
@@ -317,9 +321,9 @@ function render(){
 }
 const tin=document.getElementById('tin');
 tin.onchange=()=>{if(!tin.value)return;const [d,tm]=tin.value.split('T');const [Y_,M,D]=d.split('-').map(Number),[hh,mm]=tm.split(':').map(Number);
- let g=Date.UTC(Y_,M-1,D,hh,mm);for(let k=0;k<2;k++){g=Date.UTC(Y_,M-1,D,hh,mm)-offVie(new Date(g))}fixed=g;render();weather()};
+ let g=Date.UTC(Y_,M-1,D,hh,mm);for(let k=0;k<2;k++){g=Date.UTC(Y_,M-1,D,hh,mm)-offVie(new Date(g))}fixed=g;render();weather();alerts()};
 function offVie(t){const f=new Intl.DateTimeFormat('en-US',{timeZone:VIE,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(t);const g=k=>+f.find(x=>x.type==k).value;return Date.UTC(g('year'),g('month')-1,g('day'),g('hour'),g('minute'))-Math.floor(t/6e4)*6e4}
-document.getElementById('tnow').onclick=()=>{fixed=null;tin.value='';render();weather()};
+document.getElementById('tnow').onclick=()=>{fixed=null;tin.value='';render();weather();alerts()};
 
 // ---------- Wetter ----------
 const NOTE={"Puntarenas":"27–30","Puerto Quetzal":"22–25","Puerto Vallarta":"22–28","San Diego":"10–19","Los Angeles":"9–20","San Francisco":"8–15","Honolulu":"21–25","Hilo":"23–28","Papeete":"21–28","Suva":"23–30 (Regenzeit)","Lifou":"23–30","Sydney":"20–27","Newcastle":"26–28","Cairns":"24–31","Rabaul":"27–32","Tokyo":"2–12","Kobe":"10–12","Nagasaki":"4–12","Busan":"−1–9","Keelung":"14–20","Hong Kong":"14–20","Nha Trang":"22–28","Phu My":"28–33","Ko Samui":"29–31","Singapore":"25–32","Port Klang":"30–32","Penang":"25–32","Colombo":"25–32","Male":"30–32","Port Louis":"24–30","Durban":"22–30","Port Elizabeth":"16–25","Cape Town":"17–27","Walvis Bay":"21–24","Mindelo":"18–25","Las Palmas":"16–25"};
@@ -363,6 +367,54 @@ async function weather(){if(wxBusy)return;wxBusy=true;
   try{if(ship&&(!ws||Date.now()-ws.at>9e5)){ws=await fetchWx(ship);store(kS,ws)}}catch(e){}
   try{if(!wh||Date.now()-wh.at>9e5){wh=await fetchWx(hm_);store(kH,wh)}}catch(e){}paint()}
  wxBusy=false}
+// ---------- Unwetterwarnungen ----------
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// Reihenfolge zählt: der genauere Begriff steht vorne
+const EV=[[/tornado warning/i,'🌪','Tornado-Warnung (akute Gefahr)'],[/tornado watch/i,'🌪','Tornados möglich'],[/tornado/i,'🌪','Tornado'],[/tsunami/i,'🌊','Tsunami'],
+[/hurricane|typhoon|cyclone|tropical storm|tropical depression/i,'🌀','Wirbelsturm'],[/thunderstorm|lightning|tormenta|orage/i,'⛈','Gewitter'],[/flash flood/i,'🌊','Sturzflut'],[/coastal flood|storm surge/i,'🌊','Überflutung an der Küste'],[/flood|inund/i,'🌊','Überflutung'],
+[/surf|wave|swell|rip current|beach|vague|houle|oleaje/i,'🌊','Hohe Wellen an der Küste'],[/gale|small craft|hazardous seas|marine|storm warning/i,'⚓','Sturm auf See'],[/wind|vent|viento/i,'💨','Sturm / starker Wind'],[/rain|precipit|pluie|lluvia/i,'🌧','Starkregen'],
+[/heat|hot|calor|canicule/i,'🥵','Hitze'],[/fire|red flag/i,'🔥','Brandgefahr'],[/fog|brouillard/i,'🌫','Nebel'],[/snow|blizzard|winter|ice|freez|frost|cold/i,'❄️','Schnee, Eis oder Kälte'],[/landslide|debris/i,'⛰','Erdrutsch'],[/volcan|ash/i,'🌋','Vulkan'],[/earthquake/i,'🏚','Erdbeben'],[/air quality|dust|smoke/i,'😷','Schlechte Luft']];
+function evDe(a){if(a.title)return[a.event==='Tropical Cyclone'?'🌀':'🌊',a.title];const e=EV.find(x=>x[0].test(a.event))||EV.find(x=>x[0].test(a.head));if(!e)return['⚠️',a.event||a.head||'Warnung'];
+ const k=/ watch$/i.test(a.event)&&!/tornado/i.test(a.event)?' (möglich)':/warning$/i.test(a.event)&&!/tornado/i.test(a.event)?' (Warnung)':'';return[e[1],e[2]+k]}
+const US=s=>/USA/.test(s.land),NLVL={Extreme:3,Severe:2,Moderate:1};
+let AL=null,LIVE=null,alBusy=false;
+async function nwsLive(s){ // USA direkt vom Wetterdienst, Hafen plus Umkreis von 30 km
+ const pts=[[s.lat,s.lon]];for(let k=0;k<8;k++){const b=k*Math.PI/4;pts.push([s.lat+30/111.2*Math.cos(b),s.lon+30/111.2*Math.sin(b)/Math.cos(s.lat*R)])}
+ const m={};await Promise.all(pts.map(async(p,n)=>{const r=await fetch(`https://api.weather.gov/alerts/active?point=${p[0].toFixed(3)},${p[1].toFixed(3)}`,{cache:'no-store'});
+  if(!r.ok){if(n&&(r.status===400||r.status===404))return;throw 0}
+  for(const f of (await r.json()).features){const q=f.properties;if(q.status!=='Actual'||/^Test/.test(q.event))continue;if(m[q.id]){if(!n)m[q.id].near=false;continue}
+   m[q.id]={id:q.id,lvl:NLVL[q.severity]||0,event:q.event,head:q.headline||q.event,text:(q.description||'').slice(0,900),do:(q.instruction||'').slice(0,600),area:(q.areaDesc||'').slice(0,200),from:Date.parse(q.onset||q.effective)||null,until:Date.parse(q.ends||q.expires)||null,near:n>0,src:'NWS',place:s.name,tz:s.tz,arr:s.arr,dep:s.dep}}}));
+ return Object.values(m)}
+function paintAl(){const el_=document.getElementById('albox'),card=document.getElementById('alerts'),now=Date.now();card.classList.remove('hot');
+ if(fixed!==null){el_.innerHTML='<div class="lbl" style="margin-top:6px;font-size:15px">Warnungen gibt es nur für die aktuelle Zeit.</div>';return}
+ const st=state(now);if(st.kind==='before'||st.kind==='after'){card.hidden=true;return}card.hidden=false;
+ const liveOk=LIVE&&now-LIVE.at<36e5,ok=AL&&AL.generated&&now-AL.generated<3*36e5;
+ let a=AL&&AL.generated?AL.alerts.slice():[];if(liveOk)a=a.filter(x=>x.place!==LIVE.place).concat(LIVE.alerts);
+ a=a.filter(x=>(!x.until||x.until>now)&&!(x.dep&&x.dep<now));
+ const hereN=st.kind==='port'?st.stop.name:null,rank=x=>x.place===hereN||x.place==='Schiffsposition'?0:1;
+ a.sort((x,y)=>rank(x)-rank(y)||y.lvl-x.lvl||(x.near-y.near)||(x.from||0)-(y.from||0));
+ if(a.some(x=>!rank(x)&&x.lvl>=2))card.classList.add('hot');
+ const tm=(x,t)=>{const z=x.tz||st.tz;return`${dtxt(VIE,t)} ${hm(VIE,t)} (dort ${hm(z,t)})`};
+ const one=x=>{const [ic,de]=evDe(x),wo=x.place==='Route'?'Auf der Route':x.place===hereN?'Jetzt bei den Eltern: '+x.place:x.place==='Schiffsposition'?'Beim Schiff':'Nächster Halt: '+x.place;
+  return`<div class="al l${x.lvl}"><div class="lbl" style="font-size:13px">${esc(wo)}${x.near?' · in der Umgebung (bis 30 km)':''}${x.vague?' · Gebiet unklar, betrifft vielleicht nicht den Hafen':''}</div><b>${ic} ${esc(de)}</b>`+
+   `<p>${x.from&&x.from>now?'ab '+tm(x,x.from)+' ':''}${x.until&&x.src!=='GDACS'?'bis '+tm(x,x.until):''}</p>`+(x.title?`<p>${esc(x.text)}</p>`:`<details><summary>Originaltext</summary><p><b style="font-size:14px">${esc(x.head)}</b></p><p>${esc(x.area)}</p><p>${esc(x.text)}</p><p>${esc(x.do)}</p></details>`)+
+   `<div class="lbl" style="font-size:12px">${x.src==='Open-Meteo'?'Vorhersage, keine amtliche Warnung':'Quelle: '+esc(x.src==='NWS'?'US-Wetterdienst (NWS)':x.src)}</div></div>`};
+ let h=a.slice(0,5).map(one).join('');if(a.length>5)h+=`<details style="margin-top:10px"><summary>${a.length-5} weitere anzeigen</summary>${a.slice(5).map(one).join('')}</details>`;
+ const notes=[],err=ok&&AL.errors.length,hereChk=!hereN||liveOk&&LIVE.place===hereN||ok&&AL.checked.includes(hereN),unc=ok?AL.uncovered:[];
+ const part=err||!ok||!hereChk||unc.length;
+ if(!a.length)h+=`<div style="margin-top:6px;font-size:16px">${!ok&&!liveOk?'':part?'In den geprüften Quellen ist derzeit keine Warnung bekannt.':'✅ Derzeit keine Warnung bekannt.'}</div>`;
+ if(!ok&&!liveOk)notes.push(`<span class="warn">Warnungen konnten nicht aktuell geprüft werden${AL&&AL.generated?' (letzter Stand '+ago(now-AL.generated)+')':''}. Es kann trotzdem welche geben.</span>`);
+ else{if(!ok)notes.push('<span class="warn">Nächste Häfen und Route sind nicht aktuell geprüft.</span>');if(!hereChk&&!unc.includes(hereN))notes.push(`<span class="warn">${esc(hereN)} konnte nicht geprüft werden.</span>`);
+  if(err)notes.push('<span class="warn">Nicht alle Quellen waren erreichbar, die Liste kann unvollständig sein.</span>')}
+ if(unc.length)notes.push(`Für ${esc(unc.join(', '))} gibt es keine automatische amtliche Quelle. Dort zählen nur Wirbelsturm- und Sturmvorhersage.`);
+ if(ok)notes.push('Geprüft: '+ago(now-AL.generated)+(liveOk?`, ${esc(LIVE.place)} ${ago(now-LIVE.at)}`:''));else if(liveOk)notes.push(`${esc(LIVE.place)} geprüft: ${ago(now-LIVE.at)}`);
+ notes.push('Im Ernstfall gelten immer die Durchsagen an Bord und der Behörden.');
+ el_.innerHTML=h+`<div class="lbl" style="margin-top:10px;font-size:13px">${notes.join('<br>')}</div>`}
+async function alerts(){if(alBusy)return;alBusy=true;try{if(!AL)AL=load('al');paintAl();
+ if(fixed===null&&navigator.onLine!==false){
+  try{const r=await fetch('alerts.json',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.generated&&!(AL&&AL.generated>j.generated)){AL=j;store('al',j)}}}catch(e){}paintAl();
+  const st=state(Date.now());if(st.kind==='port'&&US(st.stop)){try{const x=await nwsLive(st.stop);LIVE={place:st.stop.name,at:Date.now(),alerts:x}}catch(e){}paintAl()}}
+ }finally{alBusy=false}}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
-render();weather();setInterval(()=>{if(fixed===null)render()},30000);setInterval(()=>{if(fixed===null)weather()},6e5);window.addEventListener('online',weather);
+render();weather();alerts();setInterval(()=>{if(fixed===null){render();paintAl()}},30000);setInterval(()=>{if(fixed===null)weather()},6e5);setInterval(alerts,3e5);window.addEventListener('online',()=>{weather();alerts()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)alerts()});
 </script></body></html>
