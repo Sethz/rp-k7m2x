@@ -1,7 +1,7 @@
 name: Unwetterwarnungen
 on:
   schedule:
-    - cron: "8,38 * * * *"   # alle 30 Minuten
+    - cron: "8,23,38,53 * * * *"   # alle 15 Minuten (GitHub startet geplante Läufe oft verspätet)
   workflow_dispatch:
   push:
     paths: ["stops.json", "scripts/fetch_alerts.py", ".github/workflows/alerts.yml"]
