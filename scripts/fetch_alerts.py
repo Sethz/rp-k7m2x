@@ -8,9 +8,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "reiseplan-warnungen (github.com/sethz/rp-k7m2x)", "Accept": "application/geo+json, application/json, */*"}
 CC = {"Hawaii (USA)": 840, "USA": 840, "Französisch-Polynesien": 258, "Fidschi": 242, "Neukaledonien": 540, "Australien": 36,
-      "Papua-Neuguinea": 598, "Japan": 392, "Südkorea": 410, "Taiwan": 158, "Vietnam": 704, "Thailand": 764, "Singapur": 702,
+      "Papua-Neuguinea": 598, "Japan": 392, "Südkorea": 410, "Taiwan": 158, "China": 344, "Vietnam": 704, "Thailand": 764, "Singapur": 702,
       "Malaysia": 458, "Sri Lanka": 144, "Malediven": 462, "Mauritius": 480, "Südafrika": 710, "Namibia": 516, "Kap Verde": 132,
       "Spanien": 724, "Frankreich": 250, "Italien": 380}
+# Länder, die nur Regionsnamen statt Flächen melden: nur diese Regionen zählen für den Hafen
+REGION = {"Sydney": "New South Wales|NSW|Sydney", "Newcastle": "New South Wales|NSW|Hunter|Newcastle", "Cairns": "Queensland|QLD|Cairns",
+          "Marseille": "Bouches", "Savona": "Ligur", "Durban": "KwaZulu|Durban|eThekwini", "Port Elizabeth": "Eastern Cape|Nelson Mandela",
+          "Cape Town": "Western Cape|Cape Town|Peninsula"}
 LVL = {"Extreme": 3, "Severe": 2, "Moderate": 1}
 WMO = "https://severeweather.wmo.int/"
 RADIUS = 30            # km: Warnungen bis zu dieser Entfernung vom Hafen zählen mit
@@ -103,14 +107,14 @@ _wmo = {}
 def wmo_data():
     if not _wmo:
         _wmo["items"] = json.loads(get(WMO + "json/wmo_all.json", 120))["items"]
-        _wmo["cc"] = set()
+        pre = {}                                          # Kennung des Wetterdienstes (z. B. "au-bom-en") -> Ländercode
         for s in walk(json.loads(get(WMO + "json/sources.json", 120))):
             m = re.match(r"urn:oid:2\.49\.0\.\d+\.(\d+)\.", str(s["guid"]))
-            if m and s.get("capAlertFeed"): _wmo["cc"].add(int(m[1]))
-        for it in _wmo["items"]:
-            m = re.match(r"urn:oid:2\.49\.0\.\d+\.(\d+)\.", str(it.get("id")))
-            it["cc"] = int(m[1]) if m else None
-            if m: _wmo["cc"].add(it["cc"])
+            if m and s.get("sourceId") and s.get("capAlertFeed") and s.get("capAlertFeedStatus") == "operating":
+                pre[s["sourceId"]] = int(m[1])
+        if len(pre) < 30: raise ValueError("WMO-Quellenliste nicht lesbar")
+        _wmo["cc"] = set(pre.values())
+        for it in _wmo["items"]: it["cc"] = pre.get((it.get("capURL") or it.get("url") or "").split("/")[0])
     return _wmo
 BASES = ["v2/cap-alerts/", "cap-alerts/", "v2/json/", "json/"]
 def cap(path):
@@ -151,7 +155,7 @@ def parse_cap(root, place):
         if geo and hit is None: continue
         out.append({"id": root.findtext("identifier"), "lvl": lvl, "event": i.findtext("event") or "", "head": i.findtext("headline") or i.findtext("event") or "",
                     "text": " ".join((i.findtext("description") or "").split())[:900], "do": " ".join((i.findtext("instruction") or "").split())[:600],
-                    "area": ", ".join(n for n in names if n)[:200], "from": ms(i.findtext("onset") or i.findtext("effective") or root.findtext("sent")),
+                    "area": " ".join(", ".join(n for n in names if n).split()), "from": ms(i.findtext("onset") or i.findtext("effective") or root.findtext("sent")),
                     "until": ms(i.findtext("expires")), "near": bool(hit), "vague": not geo, "src": i.findtext("senderName") or "WMO"})
     return out
 def world(place, now, errors):
@@ -159,17 +163,20 @@ def world(place, now, errors):
     if cc not in w["cc"]: return None                    # Land liefert dort keine Warnungen
     its = [i for i in w["items"] if i["cc"] == cc and int(i.get("s") or 0) >= 2]
     its.sort(key=lambda i: -int(i.get("s") or 0))
-    if len(its) > 250: errors.append(f"{place['land']}: nur 250 von {len(its)} Warnungen geprüft")
+    if len(its) > 600: errors.append(f"{place['land']}: nur 600 von {len(its)} Warnungen geprüft")
     def one(i):
         try: return parse_cap(cap(i.get("capURL") or i.get("url")), place)
         except Exception as e: return e
-    with ThreadPoolExecutor(8) as ex: res = list(ex.map(one, its[:250]))
+    with ThreadPoolExecutor(12) as ex: res = list(ex.map(one, its[:600]))
     bad = [r for r in res if isinstance(r, Exception)]
     if bad: errors.append(f"{place['land']}: {len(bad)} von {len(res)} Warnungen nicht lesbar ({str(bad[0])[:80]})")
     seen, out = set(), []
     for a in (a for r in res if isinstance(r, list) for a in r):
         k = (a["event"], a["area"], a["until"])
         if (a["until"] or 9e15) > now and k not in seen: seen.add(k); out.append(a)
+    if place["key"] in REGION:
+        out = [a for a in out if not a["vague"] or not a["area"] or re.search(REGION[place["key"]], a["area"], re.I)]
+    for a in out: a["area"] = a["area"][:200]
     exact = [a for a in out if not a["vague"]]
     return exact + sorted((a for a in out if a["vague"]), key=lambda a: -a["lvl"])[:5]
 
