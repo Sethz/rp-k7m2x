@@ -1,14 +1,11 @@
-import json,sys,collections
+import json,time,sys
 sys.path.insert(0,'scripts')
 import fetch_alerts as f
-w=f.wmo_data();c=collections.Counter();ex={}
-for i in w['items']:
-    u=i.get('capURL') or i.get('url') or '';p=u.split('/')[0];c[p+'|'+str(i.get('mid'))+'|'+str(i['cc'])]+=1;ex.setdefault(p,i)
-src=[]
-for s in f.walk(json.loads(f.get(f.WMO+'json/sources.json'))): src.append([s.get('sourceId'),s.get('authorityCountry'),s['guid'],s.get('capAlertFeed'),s.get('capAlertFeedStatus'),s.get('memID')])
-t={}
-for p in list(ex)[:200:12]:
-    i=ex[p];u=i.get('capURL') or i.get('url')
-    try: t[u]=f.ET.tostring(f.cap(u),encoding='unicode')[:200]
-    except Exception as e: t[u]=repr(e)
-json.dump({'c':c,'ex':list(ex.values())[:4],'src':src,'t':t},open('probe.json','w'),ensure_ascii=False,indent=0)
+now=int(time.time()*1000);out={};seen=set()
+for s in json.load(open('stops.json')):
+    if (s['dep'] or 9e15)<now or f.CC.get(s['land'])==840 or s['key'] in seen: continue
+    seen.add(s['key']);er=[]
+    try: r=f.world(s,now,er); out[s['name']]=None if r is None else [(a['lvl'],a['event'],a['area'][:50],a['near'],a['vague'],a['until'],a['src']) for a in r]
+    except Exception as e: out[s['name']]='ERR '+repr(e)
+    if er: out[s['name']+' err']=er
+json.dump(out,open('probe.json','w'),ensure_ascii=False)

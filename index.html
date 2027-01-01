@@ -373,7 +373,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const EV=[[/tornado warning/i,'🌪','Tornado-Warnung (akute Gefahr)'],[/tornado watch/i,'🌪','Tornados möglich'],[/tornado/i,'🌪','Tornado'],[/tsunami/i,'🌊','Tsunami'],
 [/hurricane|typhoon|cyclone|tropical storm|tropical depression/i,'🌀','Wirbelsturm'],[/thunderstorm|lightning|tormenta|orage/i,'⛈','Gewitter'],[/flash flood/i,'🌊','Sturzflut'],[/coastal flood|storm surge/i,'🌊','Überflutung an der Küste'],[/flood|inund/i,'🌊','Überflutung'],
 [/surf|wave|swell|rip current|beach|vague|houle|oleaje/i,'🌊','Hohe Wellen an der Küste'],[/gale|small craft|hazardous seas|marine|storm warning/i,'⚓','Sturm auf See'],[/wind|vent|viento/i,'💨','Sturm / starker Wind'],[/rain|precipit|pluie|lluvia/i,'🌧','Starkregen'],
-[/heat|hot|calor|canicule/i,'🥵','Hitze'],[/fire|red flag/i,'🔥','Brandgefahr'],[/fog|brouillard/i,'🌫','Nebel'],[/snow|blizzard|winter|ice|freez|frost|cold/i,'❄️','Schnee, Eis oder Kälte'],[/landslide|debris/i,'⛰','Erdrutsch'],[/volcan|ash/i,'🌋','Vulkan'],[/earthquake/i,'🏚','Erdbeben'],[/air quality|dust|smoke/i,'😷','Schlechte Luft']];
+[/heat|hot|calor|canicule/i,'🥵','Hitze'],[/fire|red flag/i,'🔥','Brandgefahr'],[/fog|brouillard/i,'🌫','Nebel'],[/snow|blizzard|winter|ice|freez|frost|cold/i,'❄️','Schnee, Eis oder Kälte'],[/landslide|debris/i,'⛰','Erdrutsch'],[/volcan|ash/i,'🌋','Vulkan'],[/earthquake/i,'🏚','Erdbeben'],[/air quality|dust|smoke/i,'😷','Schlechte Luft'],[/special weather/i,'⚠️','Wetterhinweis']];
 function evDe(a){if(a.title)return[a.event==='Tropical Cyclone'?'🌀':'🌊',a.title];const e=EV.find(x=>x[0].test(a.event))||EV.find(x=>x[0].test(a.head));if(!e)return['⚠️',a.event||a.head||'Warnung'];
  const k=/ watch$/i.test(a.event)&&!/tornado/i.test(a.event)?' (möglich)':/warning$/i.test(a.event)&&!/tornado/i.test(a.event)?' (Warnung)':'';return[e[1],e[2]+k]}
 const US=s=>/USA/.test(s.land),NLVL={Extreme:3,Severe:2,Moderate:1};
@@ -391,6 +391,9 @@ function paintAl(){const el_=document.getElementById('albox'),card=document.getE
  const liveOk=LIVE&&now-LIVE.at<36e5,ok=AL&&AL.generated&&now-AL.generated<3*36e5;
  let a=AL&&AL.generated?AL.alerts.slice():[];if(liveOk)a=a.filter(x=>x.place!==LIVE.place).concat(LIVE.alerts);
  a=a.filter(x=>(!x.until||x.until>now)&&!(x.dep&&x.dep<now));
+ { // gleiche Warnung für denselben Ort nur einmal: direkt am Ort vor Umgebung, höchste Stufe, spätestes Ende
+  const m={};for(const x of a){if(x.near&&x.lvl<1)continue;const k=x.title?x.id:x.place+'|'+evDe(x)[1],o=m[k];if(!o){m[k]=x;continue}
+   const w=x.near===o.near?(x.lvl>o.lvl?x:o):x.near?o:x;m[k]={...w,lvl:Math.max(x.lvl,o.lvl),from:Math.min(x.from||0,o.from||0)||null,until:Math.max(x.until||0,o.until||0)||null}}a=Object.values(m)}
  const hereN=st.kind==='port'?st.stop.name:null,rank=x=>x.place===hereN||x.place==='Schiffsposition'?0:1;
  a.sort((x,y)=>rank(x)-rank(y)||y.lvl-x.lvl||(x.near-y.near)||(x.from||0)-(y.from||0));
  if(a.some(x=>!rank(x)&&x.lvl>=2))card.classList.add('hot');

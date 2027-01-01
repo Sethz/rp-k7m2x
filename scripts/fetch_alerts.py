@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "reiseplan-warnungen (github.com/sethz/rp-k7m2x)", "Accept": "application/geo+json, application/json, */*"}
 CC = {"Hawaii (USA)": 840, "USA": 840, "Französisch-Polynesien": 258, "Fidschi": 242, "Neukaledonien": 540, "Australien": 36,
-      "Papua-Neuguinea": 598, "Japan": 392, "Südkorea": 410, "Taiwan": 158, "Vietnam": 704, "Thailand": 764, "Singapur": 702,
+      "Papua-Neuguinea": 598, "Japan": 392, "Südkorea": 410, "Taiwan": 158, "China": 344, "Vietnam": 704, "Thailand": 764, "Singapur": 702,
       "Malaysia": 458, "Sri Lanka": 144, "Malediven": 462, "Mauritius": 480, "Südafrika": 710, "Namibia": 516, "Kap Verde": 132,
       "Spanien": 724, "Frankreich": 250, "Italien": 380}
 LVL = {"Extreme": 3, "Severe": 2, "Moderate": 1}
@@ -103,14 +103,14 @@ _wmo = {}
 def wmo_data():
     if not _wmo:
         _wmo["items"] = json.loads(get(WMO + "json/wmo_all.json", 120))["items"]
-        _wmo["cc"] = set()
+        pre = {}                                          # Kennung des Wetterdienstes (z. B. "au-bom-en") -> Ländercode
         for s in walk(json.loads(get(WMO + "json/sources.json", 120))):
             m = re.match(r"urn:oid:2\.49\.0\.\d+\.(\d+)\.", str(s["guid"]))
-            if m and s.get("capAlertFeed"): _wmo["cc"].add(int(m[1]))
-        for it in _wmo["items"]:
-            m = re.match(r"urn:oid:2\.49\.0\.\d+\.(\d+)\.", str(it.get("id")))
-            it["cc"] = int(m[1]) if m else None
-            if m: _wmo["cc"].add(it["cc"])
+            if m and s.get("sourceId") and s.get("capAlertFeed") and s.get("capAlertFeedStatus") == "operating":
+                pre[s["sourceId"]] = int(m[1])
+        if len(pre) < 30: raise ValueError("WMO-Quellenliste nicht lesbar")
+        _wmo["cc"] = set(pre.values())
+        for it in _wmo["items"]: it["cc"] = pre.get((it.get("capURL") or it.get("url") or "").split("/")[0])
     return _wmo
 BASES = ["v2/cap-alerts/", "cap-alerts/", "v2/json/", "json/"]
 def cap(path):
@@ -249,4 +249,3 @@ def main():
     json.dump(out, open("alerts.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print(json.dumps({**out, "alerts": [(a["place"], a["lvl"], a["event"] or a.get("title"), a["near"]) for a in alerts]}, ensure_ascii=False, indent=1))
 if __name__ == "__main__": main()
-# x
