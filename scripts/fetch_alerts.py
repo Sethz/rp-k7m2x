@@ -249,3 +249,4 @@ def main():
     json.dump(out, open("alerts.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print(json.dumps({**out, "alerts": [(a["place"], a["lvl"], a["event"] or a.get("title"), a["near"]) for a in alerts]}, ensure_ascii=False, indent=1))
 if __name__ == "__main__": main()
+# x
